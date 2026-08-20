@@ -9,4 +9,27 @@ const pool = new Pool({
   port: process.env.DB_PORT,
 });
 
-module.exports = pool;
+const initDb = async () => {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS tasks (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    done BOOLEAN NOT NULL DEFAULT false
+    )
+    `);
+
+  const result = await pool.query("SELECT COUNT(*) FROM tasks");
+  const taskCount = parseInt(result.rows[0].count);
+
+  if (taskCount === 0) {
+    await pool.query(`
+        INSERT INTO tasks (title, done) VALUES 
+        ('Visit the salon', false),
+        ('Buy clothes', false),
+        ('Watch a documentary', true)
+        `);
+    console.log("Seeded 3 example tasks");
+  }
+};
+
+module.exports = { pool, initDb };

@@ -1,6 +1,7 @@
 const express = require("express");
 const swaggerUi = require("swagger-ui-express");
 const openapiSpec = require("./openapi.json");
+const { pool, initDb } = require("./db");
 const app = express();
 app.use(express.json());
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapiSpec));
@@ -23,17 +24,28 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-app.get("/tasks", (req, res) => {
-  res.json(tasks);
+app.get("/tasks", async (req, res) => {
+  try {
+    const result = await pool.query("SELECT * FROM tasks");
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: "something went wrong fetching tasks" });
+  }
 });
 
-app.get("/tasks/:id", (req, res) => {
-  const id = parseInt(req.params.id);
-  const task = tasks.find((t) => t.id === id);
-  if (!task) {
-    return res.status(404).json({ error: `task ${id} not found` });
+app.get("/tasks/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const result = await pool.query("SELECT * FROM tasks WHERE id = $1", [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: `Task ${id} not found` });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: "Something went wrong fetching the task" });
   }
-  res.json(task);
 });
 
 app.post("/tasks", (req, res) => {

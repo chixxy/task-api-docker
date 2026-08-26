@@ -48,17 +48,24 @@ app.get("/tasks/:id", async (req, res) => {
   }
 });
 
-app.post("/tasks", (req, res) => {
-  const { title } = req.body;
-  if (!title || title.trim() === "") {
-    return res
-      .status(400)
-      .json({ error: "title is required and cannot be empty" });
+app.post("/tasks", async (req, res) => {
+  try {
+    const { title } = req.body;
+    if (!title || title.trim() === "") {
+      return res
+        .status(400)
+        .json({ error: "title is required and cannot be empty" });
+    }
+
+    const result = await pool.query(
+      "INSERT INTO tasks (title, done) VALUES ($1, $2) RETURNING *",
+      [title, false],
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: "Something went wrong creating the task" });
   }
-  const nextId = tasks.length > 0 ? Math.max(...tasks.map((t) => t.id)) + 1 : 1;
-  const newTask = { id: nextId, title, done: false };
-  tasks.push(newTask);
-  res.status(201).json(newTask);
 });
 
 app.put("/tasks/:id", (req, res) => {

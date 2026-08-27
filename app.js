@@ -56,7 +56,6 @@ app.post("/tasks", async (req, res) => {
         .status(400)
         .json({ error: "title is required and cannot be empty" });
     }
-
     const result = await pool.query(
       "INSERT INTO tasks (title, done) VALUES ($1, $2) RETURNING *",
       [title, false],
@@ -68,46 +67,63 @@ app.post("/tasks", async (req, res) => {
   }
 });
 
-app.put("/tasks/:id", (req, res) => {
-  const id = parseInt(req.params.id);
-  const task = tasks.find((t) => t.id === id);
+app.put("/tasks/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { title, done } = req.body;
 
-  if (!task) {
-    return res.status(404).json({ error: `task ${id} not found` });
-  }
-  const { title, done } = req.body;
-  if (title === undefined && done === undefined) {
-    return res
-      .status(400)
-      .json({ error: "please provide atleast title or done to update" });
-  }
-  if (title !== undefined) {
-    if (typeof title !== "string" || title.trim() === "") {
+    if (title === undefined && done === undefined) {
+      return res
+        .status(400)
+        .json({ error: "please provide atleast title or done to update" });
+    }
+
+    if (
+      title !== undefined &&
+      (typeof title !== "string" || title.trim() === "")
+    ) {
       return res
         .status(400)
         .json({ error: "title must be a non empty string" });
     }
-    task.title = title;
-  }
-  if (done !== undefined) {
-    if (typeof done !== "boolean") {
+
+    if (done !== undefined && typeof done !== "boolean") {
       return res.status(400).json({ error: "done must be true or false" });
     }
-    task.done = done;
+
+    const result = await pool.query(
+      `UPDATE tasks
+       SET title = COALESCE($1, title),
+           done = COALESCE($2, done)
+       WHERE id = $3
+       RETURNING *`,
+      [title ?? null, done ?? null, id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: `task ${id} not found` });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: "Something went wrong updating the task" });
   }
-  res.json(task);
 });
 
-app.delete("/tasks/:id", (req, res) => {
-  const id = parseInt(req.params.id);
-  const index = tasks.findIndex((t) => t.id === id);
-
-  if (index === -1) {
-    return res.status(404).json({ error: `Task ${id} not found` });
+app.delete("/tasks/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const result = await pool.query(
+      "DELETE FROM tasks WHERE id = $1 RETURNING *",
+      [id],
+    );
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: `task ${id} not found` });
+    }
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: "Something went wrong deleting the task" });
   }
-
-  tasks.splice(index, 1);
-  res.status(204).send();
 });
 
 const PORT = 3000;
